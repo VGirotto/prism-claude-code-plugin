@@ -182,7 +182,8 @@ class ChatTabsRecord : PersistentStateComponent<ChatTabsRecord.SavedChats> {
 
         private fun entry(saved: SavedChat): ChatEntry? {
             val cli = AgentCli.entries.firstOrNull { it.name == saved.cli } ?: return null
-            val identity = saved.sessionId?.let { SessionIdentity(it, saved.transcriptPath) }
+            // A malformed ID is dropped with its transcript, so the chat reopens on a new conversation.
+            val identity = saved.sessionId?.takeIf(SessionIdentity::isValidId)?.let { SessionIdentity(it, saved.transcriptPath) }
             return ChatEntry(cli, saved.name, identity)
         }
     }

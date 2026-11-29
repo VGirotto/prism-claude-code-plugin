@@ -663,11 +663,11 @@ internal fun codexSelectsConversation(arguments: List<String>): Boolean =
 /**
  * The configured [arguments] with what launches [cli] on [resume]'s conversation: Claude's
  * `--resume <id>`, or Codex's `resume <id>` subcommand ahead of them, so a configured prompt stays
- * Codex's prompt. Null when there is nothing to resume, or when [arguments] already pick the
- * conversation, which then takes precedence.
+ * Codex's prompt. Null when there is nothing to resume, when its ID is not a session ID, or when
+ * [arguments] already pick the conversation, which then takes precedence.
  */
 internal fun resumeArguments(cli: AgentCli, arguments: List<String>, resume: SessionIdentity?): List<String>? {
-    if (resume == null) return null
+    if (resume == null || !SessionIdentity.isValidId(resume.sessionId)) return null
     return when (cli) {
         AgentCli.CLAUDE ->
             if (selectsConversation(arguments)) null else arguments + listOf("--resume", resume.sessionId)

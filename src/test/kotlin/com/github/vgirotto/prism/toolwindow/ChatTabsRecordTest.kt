@@ -3,6 +3,8 @@ package com.github.vgirotto.prism.toolwindow
 import com.github.vgirotto.prism.model.AgentCli
 import com.github.vgirotto.prism.model.AgentSession
 import com.github.vgirotto.prism.services.ResolvedCliCommand
+import com.github.vgirotto.prism.services.ResumeArgumentsTest.Companion.MALFORMED_SESSION_IDS
+import com.github.vgirotto.prism.services.ResumeArgumentsTest.Companion.VALID_SESSION_IDS
 import com.github.vgirotto.prism.services.session.SessionIdentity
 import com.intellij.openapi.util.Key
 import com.intellij.ui.content.Content
@@ -11,11 +13,13 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
 import java.lang.reflect.Proxy
 
 class ChatTabsRecordTest {
 
-    private val claude = ChatEntry(AgentCli.CLAUDE, "Fix login", SessionIdentity("c1", "/c1.jsonl"))
+    private val claude = ChatEntry(AgentCli.CLAUDE, "Fix login", SessionIdentity(CLAUDE_ID, "/c1.jsonl"))
     private val codex = ChatEntry(AgentCli.CODEX, "Chat #2")
     private val sessions = mutableListOf<AgentSession>()
 
@@ -147,8 +151,33 @@ class ChatTabsRecordTest {
         assertNull(ChatTabsRecord.resumeTarget(claude, sessionsEnabled = false, exists))
         assertNull(ChatTabsRecord.resumeTarget(claude, sessionsEnabled = true) { false })
         assertNull(ChatTabsRecord.resumeTarget(codex, sessionsEnabled = true) { true })
-        val noTranscript = claude.copy(identity = SessionIdentity("c1", null))
+        val noTranscript = claude.copy(identity = SessionIdentity(CLAUDE_ID, null))
         assertNull(ChatTabsRecord.resumeTarget(noTranscript, sessionsEnabled = true) { true })
+    }
+
+    @Test
+    fun `a malformed session ID is dropped on load, keeping the chat to start a new conversation`(@TempDir dir: File) {
+        val transcript = File(dir, "t.jsonl").apply { writeText("{}") }.path
+        for (cli in AgentCli.entries) {
+            for (bad in MALFORMED_SESSION_IDS) {
+                val entries = recorded(cli, bad, transcript).entries()
+
+                assertEquals(listOf(ChatEntry(cli, "Recorded")), entries, "$cli '$bad'")
+                assertNull(ChatTabsRecord.resumeTarget(entries.single(), sessionsEnabled = true), "$cli '$bad'")
+            }
+        }
+    }
+
+    @Test
+    fun `a UUIDv4 or UUIDv7 session ID survives load and resumes`(@TempDir dir: File) {
+        val transcript = File(dir, "t.jsonl").apply { writeText("{}") }.path
+        for (cli in AgentCli.entries) {
+            for (good in VALID_SESSION_IDS) {
+                val entry = recorded(cli, good, transcript).entries().single()
+
+                assertEquals(SessionIdentity(good, transcript), ChatTabsRecord.resumeTarget(entry, sessionsEnabled = true), "$cli '$good'")
+            }
+        }
     }
 
     @Test
@@ -188,6 +217,17 @@ class ChatTabsRecordTest {
         assertEquals(listOf(AgentCli.CODEX), restore.missing)
     }
 
+    private fun recorded(cli: AgentCli, sessionId: String, transcript: String) = ChatTabsRecord().apply {
+        loadState(ChatTabsRecord.SavedChats().apply {
+            chats = arrayListOf(ChatTabsRecord.SavedChat().apply {
+                this.cli = cli.name
+                name = "Recorded"
+                this.sessionId = sessionId
+                transcriptPath = transcript
+            })
+        })
+    }
+
     private fun entriesSaved(record: ChatTabsRecord): List<ChatEntry> =
         ChatTabsRecord().apply { loadState(record.state) }.entries()
 
@@ -201,5 +241,9 @@ class ChatTabsRecordTest {
                 else -> null
             }
         } as Content
+    }
+
+    private companion object {
+        const val CLAUDE_ID = "0b7c9a3e-5f1d-4c2b-9a8e-3d4f5a6b7c8d"
     }
 }
