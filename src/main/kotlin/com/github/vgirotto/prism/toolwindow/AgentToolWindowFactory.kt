@@ -521,14 +521,15 @@ class AgentToolWindowFactory : ToolWindowFactory, DumbAware {
                         return@executeOnPooledThread
                     }
                     content.putUserData(SESSION_ID_KEY, result.sessionId)
-
-                    binding.activate()
                     pm.getSession(result.sessionId)?.let(tracker::attach)
 
                     ApplicationManager.getApplication().invokeLater {
-                        if (!binding.isAttached(result.sessionId) || content.manager == null) {
+                        val manager = content.manager
+                        if (!binding.isAttached(result.sessionId) || manager == null) {
                             return@invokeLater
                         }
+                        // Restored chats attach in any order, so only the tab still selected takes the active session.
+                        if (manager.isSelected(content)) binding.activate()
                         try {
                             terminalWidget.createTerminalSession(result.connector)
                             terminalWidget.start()
