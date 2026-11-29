@@ -3,6 +3,7 @@ package com.github.vgirotto.prism.toolwindow
 import com.github.vgirotto.prism.model.AgentCli
 import com.github.vgirotto.prism.model.AgentSession
 import com.github.vgirotto.prism.services.ResolvedCliCommand
+import com.github.vgirotto.prism.services.resumeArguments
 import com.github.vgirotto.prism.services.session.SessionIdentity
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.PersistentStateComponent
@@ -31,13 +32,22 @@ internal data class RestoreStep(val entry: ChatEntry, val command: ResolvedCliCo
  */
 internal data class Restore(val steps: List<RestoreStep>, val skipped: List<ChatEntry>, val missing: List<AgentCli>)
 
-/** Pairs each chat of [plan] with its agent's resolved [commands] and its [resumeOf] conversation, in order. */
+/**
+ * Pairs each chat of [plan] with its agent's resolved [commands] and its [resumeOf] conversation, in
+ * order. The conversation is dropped when the command's own arguments already pick one, so the chat
+ * does not open under a name it is not showing.
+ */
 internal fun restoreSteps(
     plan: List<ChatEntry>,
     commands: Map<AgentCli, ResolvedCliCommand?>,
     resumeOf: (ChatEntry) -> SessionIdentity?,
 ): Restore {
-    val steps = plan.mapNotNull { entry -> commands[entry.cli]?.let { RestoreStep(entry, it, resumeOf(entry)) } }
+    val steps = plan.mapNotNull { entry ->
+        commands[entry.cli]?.let { command ->
+            val resume = resumeOf(entry)?.takeIf { resumeArguments(entry.cli, command.arguments, it) != null }
+            RestoreStep(entry, command, resume)
+        }
+    }
     val skipped = plan.filter { commands[it.cli] == null }
     return Restore(steps, skipped, skipped.map { it.cli }.distinct())
 }

@@ -205,6 +205,23 @@ class ChatTabsRecordTest {
     }
 
     @Test
+    fun `a chat whose configured arguments pick a conversation opens without its recorded one`() {
+        val codexChat = ChatEntry(AgentCli.CODEX, "Fix tests", SessionIdentity(CLAUDE_ID, "/x.jsonl"))
+        val claudeCommand = ResolvedCliCommand("/bin/claude", listOf("--continue"))
+        val codexCommand = ResolvedCliCommand("/bin/codex", listOf("resume", "--last", "-c", "tui.terminal_title=[]"))
+
+        val restore = restoreSteps(
+            listOf(claude, codexChat),
+            mapOf(AgentCli.CLAUDE to claudeCommand, AgentCli.CODEX to codexCommand),
+        ) { it.identity }
+
+        assertEquals(
+            listOf(RestoreStep(claude, claudeCommand, null), RestoreStep(codexChat, codexCommand, null)),
+            restore.steps,
+        )
+    }
+
+    @Test
     fun `chats on a missing agent are skipped and the agent is reported once`() {
         val claudeCommand = ResolvedCliCommand("/bin/claude", emptyList())
         val restore = restoreSteps(
